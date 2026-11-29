@@ -177,7 +177,10 @@ class HOLEMI_Plugin {
 			'holemi-admin',
 			'HOLEMI',
 			array(
-				'ajax'    => admin_url( 'admin-ajax.php' ),
+				// Relative, like WordPress's own ajaxurl: the requests go to the host
+				// the page was opened on, which has the login cookie, even when the
+				// site address says another one (www, a temporary address, a hosts entry).
+				'ajax'    => admin_url( 'admin-ajax.php', 'relative' ),
 				'nonce'   => wp_create_nonce( self::NONCE ),
 				'chunk'   => $chunk,
 				'pause'   => (int) $settings['pause_ms'],
@@ -197,6 +200,11 @@ class HOLEMI_Plugin {
 					'wrongFile'     => __( 'That is not the same file that was being uploaded. Please choose %s.', 'hole-in-one-migration' ),
 					'gaveUp'        => __( 'The server did not respond after many attempts. Your progress is saved: click "Retry" to continue, or check the troubleshooting tips in the Help tab.', 'hole-in-one-migration' ),
 					'expired'       => __( 'Your login session expired. Reload this page and click "Resume" – your progress is saved.', 'hole-in-one-migration' ),
+					'expiredUpload' => __( 'Your login session expired. Reload this page, click "Resume upload" and choose the same file again – the part already uploaded is saved.', 'hole-in-one-migration' ),
+					'expiredStart'  => __( 'Your login session expired, so nothing was started. Reload this page (log in again if asked) and start again.', 'hole-in-one-migration' ),
+					'cancelling'    => __( 'Cancelling – waiting for the server to finish its current step…', 'hole-in-one-migration' ),
+					'cancelFailed'  => __( 'The job could not be cancelled yet, the server is still working on it. Its progress is saved: click "Cancel" again, or "Resume" to continue it.', 'hole-in-one-migration' ),
+					'tooLate'       => __( 'Too late to cancel: the database had already been switched when you clicked Cancel, so the import is complete.', 'hole-in-one-migration' ),
 					'networkHint'   => __( 'The browser got no answer from the server. Try again in a private (incognito) window or in another browser: data the browser kept from the old site, such as a service worker, can block these requests, especially when you reach the new site through a hosts file entry before it is live.', 'hole-in-one-migration' ),
 				),
 			)
@@ -559,9 +567,30 @@ class HOLEMI_Plugin {
 				$locked = $job->lock();
 			}
 			if ( ! $locked ) {
-				$this->fail( __( 'The server is still working on this job. Please try again in a minute.', 'hole-in-one-migration' ) );
+				$this->fail( __( 'The server is still working on this job. Please try again in a minute.', 'hole-in-one-migration' ), 'busy' );
 			}
+			// Read the job again: the step we waited for has changed it (for
+			// example, moved more files into place that the cancel must undo).
+			$fresh = HOLEMI_Job::load( $job->id );
+			if ( ! $fresh ) {
+				$job->unlock();
+				$this->ok( array( 'cancelled' => true ) );
+			}
+			$job->state = $fresh->state;
 			if ( 'imp' === $job->state['kind'] ) {
+				// Too late: the step that was running when Cancel was clicked has
+				// switched the database. The import is complete (or is finished
+				// now) and cannot be undone, so say so instead of "cancelled".
+				$swapped = 'done' === $job->state['phase'] || HOLEMI_Importer::is_swapped( $job );
+				if ( $swapped ) {
+					try {
+						HOLEMI_Importer::finish_if_swapped( $job );
+					} catch ( Throwable $e ) {
+						unset( $e ); // The job stays; the status endpoint or Resume finishes it.
+					}
+					$job->unlock();
+					$this->ok( array( 'cancelled' => false ) + $this->payload( $job ) );
+				}
 				HOLEMI_Importer::cancel( $job );
 			} else {
 				$job->destroy();

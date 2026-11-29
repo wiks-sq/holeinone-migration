@@ -5,7 +5,7 @@ Tags: migration, migrate, move site, backup, clone
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -98,6 +98,12 @@ In `wp-content/hole-in-one-migration-<random>/`, a folder whose name contains 96
 Edit `HOLEMI_BUYMEACOFFEE_URL` at the top of `hole-in-one-migration.php`, define it in `wp-config.php`, or use the `holemi_buymeacoffee_url` filter. An empty string hides the box.
 
 == Changelog ==
+
+= 1.2.1 =
+* Cancel waits for the step the server is working on, then undoes the import from where that step left it. If that step had already switched the database, the page says the import is complete instead of "cancelled".
+* A cancel that cannot go through yet says so, and the job can be cancelled again or resumed.
+* The page's requests go to the address the admin page was opened on (like WordPress's own requests), so they keep the login when the site address differs, for example www, a temporary address or a hosts file entry.
+* Clearer messages when the login expires during an upload or before anything was started.
 
 = 1.2.0 =
 * Changes from the second WordPress.org plugin review.
