@@ -17,6 +17,12 @@
 #     export site a and download it, upload it to site b in chunks and import
 #     it, including the logout at the database switch.
 #  5. Media moved outside wp-content on site a arrive in b's own uploads folder.
+#  6. Cancelled, interrupted and resumed imports on site b over HTTP (interrupt.php,
+#     faults injected by fault.php): cancel while a step runs (also the swap),
+#     requests killed before/after the swap and mid-phase, a failed swap, the
+#     browser gone in every phase and Resume after a reload, a lost login, a
+#     PHP fatal error. The site must end up all old or all imported, never a
+#     mix, and the page must be told which.
 #
 # Environment: WP_IMAGE (default php8.5-apache), CLI_IMAGE (default cli),
 # E2E_FACTOR (batch scale for steps 2-3, default 0.05; 1 with an archive),
@@ -310,6 +316,25 @@ dt exec -T a-cli sh -c "$MS" > "$TMP/media-a"; dt exec -T b-cli sh -c "$BS" > "$
 diff -q "$TMP/media-a" "$TMP/media-b" >/dev/null && pass "all $(wc -l < "$TMP/media-a") media files of a are in b's wp-content/uploads" || { fail "media files differ:"; diff "$TMP/media-a" "$TMP/media-b" | head; }
 nm=$(count_str b 'localhost:8084/media')
 [ "$nm" = 0 ] && pass "no links to the old media address left in site b" || fail "old media address found $nm times in site b"
+front b
+
+echo "== 6. Cancelled, interrupted and resumed imports on site b (interrupt.php)"
+# An archive of b that differs from b in its blogname, a marker plugin and an
+# uploads folder (see interrupt.php), made with 3 s steps so that phases end
+# between requests.
+wps b option update blogname ARCHIVE >/dev/null
+wps b option update holemi_settings '{"time_budget":3,"pause_ms":0}' --format=json >/dev/null
+dt exec -T b-cli sh -c 'mkdir -p wp-content/plugins/zz-marker wp-content/uploads/big && echo "<?php // archive" > wp-content/plugins/zz-marker/zz-marker.php && head -c 20000000 /dev/urandom > wp-content/uploads/big/random.bin'
+JOB=$(wps b eval-file /e2e/cli-step.php export both tar.gz | tail -1)
+run_job b "$JOB" || end
+EXP3=$(wps b eval-file /e2e/cli-step.php result "$JOB" | tail -1)
+BAKB=$(wps b eval-file /e2e/cli-step.php dir backups | tail -1)
+dt exec -T b-cli sh -c "mv '$BAKB/$EXP3' '$IMPB/interrupt-base.tar.gz'"
+wps b option update blogname LIVE >/dev/null
+dt exec -T b-cli sh -c 'echo "<?php // live" > wp-content/plugins/zz-marker/zz-marker.php && rm -rf wp-content/uploads/big'
+out=$(dt exec -T -u 33 b php /e2e/interrupt.php 8085 interrupt-base.tar.gz 2>&1); echo "$out"
+echo "$out" | grep -q '^FAIL' && FAIL=1
+echo "$out" | grep -q '^PASS' || fail "interrupt.php printed no results"
 front b
 
 end

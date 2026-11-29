@@ -1522,7 +1522,7 @@ class HOLEMI_Importer implements HOLEMI_Tar_Handler {
 	 * @param HOLEMI_Job $job Job.
 	 * @return bool
 	 */
-	private static function is_swapped( HOLEMI_Job $job ) {
+	public static function is_swapped( HOLEMI_Job $job ) {
 		$s = $job->state;
 		if ( ! empty( $s['swapped'] ) ) {
 			return true;

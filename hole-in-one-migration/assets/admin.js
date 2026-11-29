@@ -187,27 +187,105 @@
 	/* Job runner                                                          */
 	/* ------------------------------------------------------------------ */
 
+	/**
+	 * After a login error during an import. The database switch replaces the
+	 * users, so the login is gone after it, and the request doing the switch
+	 * may still be finishing on the server: keep asking the (login-free) status
+	 * endpoint. Only in the swap phase can that be the reason; in any other
+	 * phase the login really expired, and waiting would not help. Resolves to
+	 * the finished job, or null.
+	 */
+	function afterLogout(job) {
+		var polls = 0;
+		function poll() {
+			return api('holemi_status', { job: job.id }).then(function (st) {
+				if (st.ok && st.data.phase === 'done') { return st.data; }
+				if (st.ok && (st.data.phase !== 'swap' || st.data.status === 'error')) { return null; }
+				if (!st.ok && st.code === 'gone') { return null; }
+				if (++polls > 40) { return null; }
+				return sleep(3000).then(poll);
+			});
+		}
+		return poll();
+	}
+
+	/**
+	 * Cancel a job. The server waits up to 20 s for a step that is still
+	 * running; while it keeps saying so, ask again. Resolves to
+	 * {state: 'cancelled'} or {state: 'finished', data} (an import that had
+	 * already switched the database, so it is complete) or {state: 'failed', message}.
+	 */
+	function cancelJob(job, onWait) {
+		var tries = 0;
+		function once() {
+			return api('holemi_cancel', { job: job.id }, 90000).then(function (r) {
+				if (r.ok && r.data.cancelled) { return { state: 'cancelled' }; }
+				if (r.ok && r.data.phase === 'done') { return { state: 'finished', data: r.data }; }
+				if (r.ok) { return { state: 'failed', message: T.tooLate + ' ' + T.expired }; }
+				if (r.code === 'auth') {
+					// The step that was running switched the database, which logged us out.
+					return afterLogout(job).then(function (d) {
+						return d ? { state: 'finished', data: d } : { state: 'failed', message: T.expired };
+					});
+				}
+				if (r.code === 'gone') { return { state: 'cancelled' }; }
+				if (++tries < 5) {
+					if (onWait) { onWait(); }
+					return sleep(3000).then(once);
+				}
+				return { state: 'failed', message: T.cancelFailed + ' (' + why(r) + ')' };
+			});
+		}
+		return once();
+	}
+
 	function cancelButton(panel, job) {
 		return {
 			label: 'Cancel', danger: true, click: function () {
 				if (!window.confirm(T.confirmCancel)) { return; }
 				panel.cancelled = true;
-				api('holemi_cancel', { job: job.id }).then(function () {
-					panel.progress(0, 'Cancelled.');
-					panel.note('');
-					panel.buttons([]);
+				panel.buttons([]);
+				panel.note(T.cancelling, 'warn');
+				cancelJob(job).then(function (c) {
+					if (c.state === 'cancelled') {
+						panel.progress(0, 'Cancelled.');
+						panel.note('');
+						return;
+					}
+					if (c.state === 'finished') {
+						finished(c.data, panel);
+						panel.note(T.tooLate, 'warn');
+						return;
+					}
+					panel.note(c.message, 'error');
+					panel.buttons([
+						{ label: 'Resume', primary: true, click: function () { if (panel.resume) { panel.resume(); } } },
+						cancelButton(panel, job)
+					]);
 				});
 			}
 		};
 	}
 
 	function runJob(job, panel, resume) {
-		var attempt = 0, retry = false, waits = 0;
-		busy(true);
+		var attempt = 0, retry = false, active = false;
 		panel.logUrl(job.logUrl);
-		panel.buttons([cancelButton(panel, job)]);
 
-		function done() { busy(false); }
+		// Start the step loop again (Retry, Resume after a failed cancel),
+		// unless the request it was waiting for is still on its way.
+		function go(opts) {
+			panel.cancelled = false;
+			panel.note('');
+			panel.buttons([cancelButton(panel, job)]);
+			if (opts.retry) { attempt = 0; retry = true; }
+			if (opts.resume) { resume = true; }
+			if (active) { return; }
+			active = true;
+			busy(true);
+			loop();
+		}
+		function done() { active = false; busy(false); }
+		panel.resume = function () { go({}); };
 
 		function loop() {
 			if (panel.cancelled) { done(); return; }
@@ -217,20 +295,11 @@
 
 				if (!r.ok) {
 					if (r.code === 'auth') {
-						// After the database swap the old login session no longer exists.
-						// The request doing the swap may still be finishing on the
-						// server, so keep asking the (login-free) status endpoint.
-						var polls = 0;
-						var poll = function () {
-							api('holemi_status', { job: job.id }).then(function (st) {
-								if (st.ok && st.data.phase === 'done') { finished(st.data, panel); done(); return; }
-								if (st.ok && st.data.status === 'error') { panel.note(T.expired, 'error'); panel.buttons([]); done(); return; }
-								if (++polls > 40) { panel.note(T.expired, 'error'); panel.buttons([]); done(); return; }
-								panel.note(T.busy, 'warn');
-								sleep(3000).then(poll);
-							});
-						};
-						poll();
+						panel.note(T.busy, 'warn');
+						afterLogout(job).then(function (d) {
+							if (d) { finished(d, panel); } else { panel.note(T.expired, 'error'); panel.buttons([]); }
+							done();
+						});
 						return;
 					}
 					if (r.code === 'gone') { panel.note(r.message, 'error'); panel.buttons([]); done(); return; }
@@ -238,7 +307,7 @@
 					if (attempt > 12) {
 						panel.note(T.gaveUp + ' (' + why(r) + ')', 'error');
 						panel.buttons([
-							{ label: 'Retry', primary: true, click: function () { panel.note(''); attempt = 0; retry = true; busy(true); panel.buttons([cancelButton(panel, job)]); loop(); } },
+							{ label: 'Retry', primary: true, click: function () { go({ retry: true }); } },
 							cancelButton(panel, job)
 						]);
 						done();
@@ -253,12 +322,11 @@
 
 				var d = r.data;
 				if (d.status === 'busy') {
-					waits++;
 					panel.note(T.busy, 'warn');
 					sleep(3000).then(loop);
 					return;
 				}
-				attempt = 0; waits = 0; retry = false;
+				attempt = 0; retry = false;
 				panel.note('');
 				panel.progress(d.progress, d.message);
 				panel.log(d.log, d.warnings);
@@ -266,7 +334,7 @@
 				if (d.status === 'error') {
 					panel.note(d.error, 'error');
 					panel.buttons([
-						{ label: 'Retry', primary: true, click: function () { panel.note(''); resume = true; busy(true); panel.buttons([cancelButton(panel, job)]); loop(); } },
+						{ label: 'Retry', primary: true, click: function () { go({ resume: true }); } },
 						cancelButton(panel, job)
 					]);
 					done();
@@ -280,7 +348,7 @@
 				sleep(C.pause || 0).then(loop);
 			});
 		}
-		loop();
+		go({});
 	}
 
 	function finished(d, panel) {
@@ -312,20 +380,28 @@
 	/* ------------------------------------------------------------------ */
 
 	function upload(job, file, panel, startAt) {
-		var offset = Number(startAt) || 0, chunk = C.chunk, attempt = 0, t0 = Date.now(), sent0 = offset;
+		var offset = Number(startAt) || 0, chunk = C.chunk, attempt = 0, t0 = Date.now(), sent0 = offset, active = true;
 		busy(true);
 		panel.logUrl(job.logUrl);
 		panel.buttons([cancelButton(panel, job)]);
+		function stop() { active = false; busy(false); }
+		// "Resume" after a cancel that did not go through.
+		panel.resume = function () {
+			panel.cancelled = false;
+			panel.note('');
+			panel.buttons([cancelButton(panel, job)]);
+			if (!active) { active = true; busy(true); next(); }
+		};
 
 		function next() {
-			if (panel.cancelled) { busy(false); return; }
-			if (offset >= file.size) { busy(false); runJob(job, panel, false); return; }
+			if (panel.cancelled) { stop(); return; }
+			if (offset >= file.size) { stop(); runJob(job, panel, false); return; }
 			var blob = file.slice(offset, Math.min(file.size, offset + chunk));
 			api('holemi_upload_chunk', { job: job.id, offset: offset, chunk: blob }, 300000).then(function (r) {
-				if (panel.cancelled) { busy(false); return; }
+				if (panel.cancelled) { stop(); return; }
 				if (!r.ok) {
-					if (r.code === 'auth') { panel.note(T.expired, 'error'); busy(false); return; }
-					if (r.code === 'gone') { panel.note(r.message, 'error'); busy(false); return; }
+					if (r.code === 'auth') { panel.note(T.expiredUpload, 'error'); panel.buttons([]); stop(); return; }
+					if (r.code === 'gone') { panel.note(r.message, 'error'); panel.buttons([]); stop(); return; }
 					attempt++;
 					// 413 = request too large (e.g. nginx client_max_body_size): send smaller pieces.
 					if ((r.http === 413 || r.code === 'network' || r.code === 'chunk') && chunk > 131072) {
@@ -334,10 +410,10 @@
 					if (attempt > 15) {
 						panel.note(T.gaveUp + ' (' + why(r) + ')', 'error');
 						panel.buttons([
-							{ label: 'Retry', primary: true, click: function () { attempt = 0; panel.note(''); busy(true); panel.buttons([cancelButton(panel, job)]); next(); } },
+							{ label: 'Retry', primary: true, click: function () { attempt = 0; panel.resume(); } },
 							cancelButton(panel, job)
 						]);
-						busy(false);
+						stop();
 						return;
 					}
 					var wait = Math.min(60, Math.pow(2, attempt));
@@ -365,12 +441,14 @@
 	/* Wiring                                                              */
 	/* ------------------------------------------------------------------ */
 
-	function start(action, fields, container, title, onJob) {
+	function start(action, fields, container, title, onJob, onFail) {
 		var panel = new Panel(container, title);
 		panel.progress(0, 'Starting…');
 		api(action, fields).then(function (r) {
 			if (!r.ok) {
-				panel.note(why(r), 'error');
+				// No job was created, so there is nothing to resume.
+				panel.note(r.code === 'auth' ? T.expiredStart : why(r), 'error');
+				if (onFail) { onFail(); }
 				return;
 			}
 			onJob(r.data, panel);
@@ -397,7 +475,7 @@
 			$('#holemi-export-btn').disabled = true;
 			start('holemi_export_start', fields, $('#holemi-export-progress'), 'Exporting', function (job, panel) {
 				runJob(job, panel, false);
-			});
+			}, function () { $('#holemi-export-btn').disabled = false; });
 		});
 	}
 
@@ -425,7 +503,7 @@
 			upBtn.disabled = true;
 			start('holemi_import_start', { source: 'upload', name: file.name, size: file.size }, $('#holemi-import-progress'), 'Importing', function (job, panel) {
 				upload(job, file, panel, 0);
-			});
+			}, function () { upBtn.disabled = false; });
 		});
 	}
 
@@ -436,7 +514,7 @@
 			$all('.holemi-import-server').forEach(function (x) { x.disabled = true; });
 			start('holemi_import_start', { source: 'server', file: b.getAttribute('data-file') }, $('#holemi-import-progress'), 'Importing', function (job, panel) {
 				runJob(job, panel, false);
-			});
+			}, function () { $all('.holemi-import-server').forEach(function (x) { x.disabled = false; }); });
 		});
 	});
 
@@ -494,7 +572,19 @@
 			cancelBtn.textContent = 'Cancel';
 			cancelBtn.addEventListener('click', function () {
 				if (!window.confirm(T.confirmCancel)) { return; }
-				api('holemi_cancel', { job: job.id }).then(function () { row.remove(); });
+				resumeBtn.disabled = cancelBtn.disabled = true;
+				cancelJob(job).then(function (c) {
+					if (c.state === 'cancelled') { row.remove(); return; }
+					if (c.state === 'finished') {
+						btns.innerHTML = '';
+						var panel = new Panel($('.holemi-resume-panel', row), what);
+						finished(c.data, panel);
+						panel.note(T.tooLate, 'warn');
+						return;
+					}
+					resumeBtn.disabled = cancelBtn.disabled = false;
+					window.alert(c.message);
+				});
 			});
 			btns.appendChild(resumeBtn);
 			btns.appendChild(document.createTextNode(' '));

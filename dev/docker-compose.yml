@@ -1,0 +1,43 @@
+# Local WordPress sites for trying the plugin by hand. Each site is its own
+# Docker Compose project (holemi-dev-<name>) with its own database and port.
+#   ./dev/up.sh [name] [port] [archive]   start a site (see up.sh)
+#   ./dev/down.sh [name] [--wipe]         stop it; --wipe deletes its files and database
+# Login on a new site: admin / admin
+# The plugin folder is mounted live: edits show up on the next page load.
+
+x-db: &db
+  WORDPRESS_DB_HOST: db
+  WORDPRESS_DB_USER: wp
+  WORDPRESS_DB_PASSWORD: wp
+  WORDPRESS_DB_NAME: wp
+  WORDPRESS_DEBUG: "1"
+  # DEV_EXTRA: more wp-config.php lines, set by up.sh for copies of real sites.
+  WORDPRESS_CONFIG_EXTRA: "define('WP_DEBUG_LOG', true); define('WP_DEBUG_DISPLAY', false); ${DEV_EXTRA:-}"
+
+x-plugin: &plugin { type: bind, source: ../hole-in-one-migration, target: /var/www/html/wp-content/plugins/hole-in-one-migration, read_only: true }
+x-ini: &ini { type: bind, source: ./php.ini, target: /usr/local/etc/php/conf.d/zz-dev.ini, read_only: true }
+x-step: &step { type: bind, source: ../tests/e2e/cli-step.php, target: /e2e/cli-step.php, read_only: true }
+
+services:
+  db:
+    image: mysql:8.4
+    command: ["--max-allowed-packet=64M"]
+    environment: { MYSQL_ROOT_PASSWORD: root, MYSQL_DATABASE: wp, MYSQL_USER: wp, MYSQL_PASSWORD: wp }
+    volumes: [ "db:/var/lib/mysql" ]
+
+  web:
+    image: wordpress:php8.5-apache
+    depends_on: [db]
+    ports: [ "127.0.0.1:${DEV_PORT:-8080}:80" ]
+    environment: *db
+    volumes: [ "site:/var/www/html", *plugin, *ini ]
+
+  cli:
+    image: wordpress:cli
+    user: "33:33"
+    command: ["sleep", "infinity"]
+    depends_on: [db]
+    environment: { <<: *db, HOME: /tmp }
+    volumes: [ "site:/var/www/html", *plugin, *ini, *step ]
+
+volumes: { db: {}, site: {} }
