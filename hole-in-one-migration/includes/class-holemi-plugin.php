@@ -728,7 +728,10 @@ class HOLEMI_Plugin {
 			/* translators: %s old site address */
 			echo esc_html( sprintf( __( 'Content was moved from %s.', 'hole-in-one-migration' ), $post['from'] ) ) . ' ';
 			echo esc_html__( 'Please check a few pages. If you see "page not found" errors, go to Settings → Permalinks and click "Save Changes" once.', 'hole-in-one-migration' );
-			echo ' <a href="' . esc_url( $url ) . '">' . esc_html__( 'Dismiss', 'hole-in-one-migration' ) . '</a></p></div>';
+			echo ' <a href="' . esc_url( $url ) . '">' . esc_html__( 'Dismiss', 'hole-in-one-migration' ) . '</a></p>';
+			// One optional line, shown only inside this notice (which disappears when dismissed).
+			echo '<p>' . esc_html__( 'Did the move go well? A short honest review helps other people find this free plugin.', 'hole-in-one-migration' ) . ' ';
+			echo '<a href="https://wordpress.org/support/plugin/hole-in-one-migration/reviews/#new-post" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Leave a review', 'hole-in-one-migration' ) . '</a></p></div>';
 		}
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 		if ( $screen && 'toplevel_page_' . self::SLUG !== $screen->id && self::import_unfinished() ) {
