@@ -29,6 +29,14 @@ No account, no cloud service, no paid "unlimited" upgrade. Your data goes straig
   <img src="docs/screenshot-export.png" alt="The export screen: choose website + database, files only or database only, and tar.gz or zip" width="900">
 </p>
 
+## Why this one, and when it is not the right tool
+
+Many migration plugins are good. Some keep one thing behind a paywall or a host-dependent setting: a free import size cap, or a single long request that a shared host kills. This plugin exists for that one situation: **your import fails because of the upload limit or a timeout, and you want a free way around it** (guides: [upload limit](https://holeinone.marginnotes.me/wordpress-import-upload-limit/), [504 timeouts](https://holeinone.marginnotes.me/fix-wordpress-migration-504-timeout/), [move to a new host for free](https://holeinone.marginnotes.me/move-wordpress-to-new-host-free/)).
+
+**What you get:** chunked, resumable export, upload and import with no size cap; plain `.tar.gz` / `.zip` archives you can open yourself; the old site is never touched and the new database is switched in atomically; no account, no cloud, no tracking.
+
+**What you don't get (yet):** Multisite, scheduled or off-site backups, direct site-to-site transfer, and the years of real-world host testing the big plugins have. This one is new (first release November 2026) and tested in Docker, not yet on a wide range of real hosts. If your migration already works with another tool, keep using it. If it doesn't, try this and [tell me what broke](https://github.com/wiks-sq/holeinone-migration/issues).
+
 ## Why it doesn't time out
 
 Most migration plugins try to do everything in one long request, and hosts kill long requests. This plugin does the opposite:
