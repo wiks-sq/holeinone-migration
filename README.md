@@ -7,6 +7,10 @@
 </p>
 
 <p align="center">
+  Guides: <a href="https://holeinone.marginnotes.me/wordpress-import-upload-limit/">import upload limit</a> · <a href="https://holeinone.marginnotes.me/fix-wordpress-migration-504-timeout/">504 timeouts</a> · <a href="https://holeinone.marginnotes.me/move-wordpress-to-new-host-free/">move to a new host for free</a> · <a href="https://holeinone.marginnotes.me/">website</a>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/WordPress-6.2%2B-21759b?logo=wordpress&logoColor=white" alt="WordPress 6.2+">
   <img src="https://img.shields.io/badge/PHP-7.4%20to%208.5-777bb4?logo=php&logoColor=white" alt="PHP 7.4 to 8.5">
   <img src="https://img.shields.io/badge/license-GPLv2%2B-blue" alt="License GPLv2 or later">
