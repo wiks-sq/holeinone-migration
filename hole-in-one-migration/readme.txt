@@ -131,6 +131,13 @@ In `wp-content/hole-in-one-migration-<random>/`, a folder whose name contains 96
 
 Edit `HOLEMI_BUYMEACOFFEE_URL` at the top of `hole-in-one-migration.php`, define it in `wp-config.php`, or use the `holemi_buymeacoffee_url` filter. An empty string hides the box.
 
+== Screenshots ==
+
+1. Export: one click builds a complete archive of files and database.
+2. Export finished: download the archive.
+3. Import: the file is uploaded in small pieces with progress, so the server upload limit does not matter.
+4. Import finished: the site is moved.
+
 == Changelog ==
 
 = 1.2.2 =
