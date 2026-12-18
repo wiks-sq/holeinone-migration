@@ -5,7 +5,7 @@ Tags: migration, migrate, move wordpress, clone, backup
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -132,6 +132,10 @@ In `wp-content/hole-in-one-migration-<random>/`, a folder whose name contains 96
 Edit `HOLEMI_BUYMEACOFFEE_URL` at the top of `hole-in-one-migration.php`, define it in `wp-config.php`, or use the `holemi_buymeacoffee_url` filter. An empty string hides the box.
 
 == Changelog ==
+
+= 1.2.2 =
+* Fixed: the upload estimate said "about 1 min left" when only seconds remained. It now shows seconds under a minute.
+* The post-import notice has one optional, dismissible link to leave a review (shown once).
 
 = 1.2.1 =
 * Cancel waits for the step the server is working on, then undoes the import from where that step left it. If that step had already switched the database, the page says the import is complete instead of "cancelled".

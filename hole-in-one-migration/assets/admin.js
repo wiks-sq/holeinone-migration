@@ -8,6 +8,14 @@
 (function () {
 	'use strict';
 
+	/* "about 20 s left" under a minute, "about 3 min left" above; '' when unknown. */
+	function etaText(secs) {
+		if (!(secs > 0)) { return ''; }
+		if (secs <= 55) { return ', about ' + Math.max(5, Math.ceil(secs / 5) * 5) + ' s left'; }
+		return ', about ' + Math.ceil(secs / 60) + ' min left';
+	}
+	if (typeof module !== 'undefined' && module.exports) { module.exports = { etaText: etaText }; }
+
 	var C = window.HOLEMI || {};
 	var T = C.i18n || {};
 	// wp_localize_script() turns numbers into strings.
@@ -429,7 +437,7 @@
 				var speed = (offset - sent0) / secs;
 				var eta = speed > 0 ? Math.round((file.size - offset) / speed) : 0;
 				panel.progress(Math.floor(10 * offset / file.size),
-					'Uploading: ' + size(offset) + ' of ' + size(file.size) + ' (' + size(speed) + '/s' + (eta > 0 ? ', about ' + Math.ceil(eta / 60) + ' min left' : '') + ')');
+					'Uploading: ' + size(offset) + ' of ' + size(file.size) + ' (' + size(speed) + '/s' + etaText(eta) + ')');
 				next();
 			});
 		}
