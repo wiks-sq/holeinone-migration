@@ -1,7 +1,7 @@
 === Hole-in-One Migration ===
 Contributors: wikssq
 Donate link: https://buymeacoffee.com/wikssq
-Tags: migration, migrate, move site, backup, clone
+Tags: migration, migrate, move wordpress, clone, backup
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
@@ -9,13 +9,23 @@ Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Move your whole WordPress site to a new host in one file. Chunked and resumable, so PHP timeouts can't break it. Free, no size limits.
+Free WordPress migration with no upload size limit. Chunked and resumable, so 504 timeouts and cheap shared hosting can't break it.
 
 == Description ==
 
-Hole-in-One Migration moves a complete WordPress site (database, media, plugins and themes) from one web host to another.
+Hole-in-One Migration moves a complete WordPress site (database, media, plugins and themes) from one web host to another, or from your computer to a live server, and is free with no paid tier.
 
-**Built to never time out.** Every task is split into small chunks. Each server request works for a few seconds, saves a checkpoint and stops, far below any PHP or proxy timeout. If a request still fails (timeout, error 500/502/503/504, lost connection, crashed PHP worker), the browser retries automatically from the last checkpoint with smaller chunks. Nothing is lost and nothing is done twice.
+**Made for the migrations that fail elsewhere:**
+
+* **"The uploaded file exceeds the upload_max_filesize limit"**: archives are uploaded in small pieces, so a 2 MB upload limit is fine. Interrupted uploads resume where they stopped.
+* **504 Gateway Timeout, 502, 500, "max execution time exceeded"**: every request works for a few seconds and saves a checkpoint. If one still fails, the browser retries from the last checkpoint with smaller chunks.
+* **Cheap shared hosting**: low memory use, a configurable pause between requests, nothing running in the background.
+* **MySQL to MariaDB (and back)**: collations, storage engines, foreign keys, zero dates and generated columns are handled during import.
+* **Different domain or table prefix**: addresses and server paths are replaced everywhere, including serialized data.
+
+Not affiliated with any other migration plugin. Compare for yourself: this one does one job, moving a whole site, and does not do scheduled backups, cloud storage or multisite.
+
+**Built to never time out.** Every task is split into small chunks. Each server request works for a few seconds, saves a checkpoint and stops, far below any PHP or proxy timeout. Nothing is lost and nothing is done twice.
 
 * **One file, standard formats:** website + database in a single `.tar.gz` (default) or `.zip`. Both open with any archive tool.
 * **Separate options:** export the website files only, or the database only.
@@ -60,6 +70,30 @@ Hole-in-One Migration moves a complete WordPress site (database, media, plugins 
 3. Delete the backup files on both sites (Migration → Backups).
 
 == Frequently Asked Questions ==
+
+= My host limits uploads to a few MB. Can I still import a big site? =
+
+Yes. The Import page uploads the archive in small pieces and resumes after a dropped connection. For multi-GB sites, you can also put the archive in the import folder by FTP and click "Import this file".
+
+= I get 504 Gateway Timeout or "max execution time" errors with other plugins. Will this happen here? =
+
+Each request runs only a few seconds, well under typical PHP and proxy limits. If a request still fails, the plugin retries by itself from the last checkpoint with half the work. You can also lower "Work time per request" in Settings.
+
+= Does it work between MySQL and MariaDB? =
+
+Yes, in both directions. Collations that the target does not know (such as utf8mb4_0900_ai_ci on MariaDB), unsupported storage engines, foreign keys, zero dates and generated columns are converted during import.
+
+= Does it work on cheap shared hosting? =
+
+Yes, that is the main use case. It needs PHP 7.4 or newer and WordPress 6.2 or newer, and no special server modules: archives are read and written by the plugin itself. Work per request, pause between requests and memory use are kept low, and you can lower them further in Settings.
+
+= Is it really free? Is there a size limit? =
+
+Free, with no paid version, no account and no size limit. Optional donations: https://buymeacoffee.com/wikssq
+
+= Can I migrate from localhost to a live site, or change the domain? =
+
+Yes. Export on the local site, import on the live one; the old address is replaced everywhere, including serialized data. Log in with the old site's username and password afterwards.
 
 = What is included in the archive? =
 
