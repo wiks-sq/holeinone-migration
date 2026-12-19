@@ -38,11 +38,13 @@ jobs:
           echo "$(wc -l < lint.txt) files OK"
 
   version:
-    name: Version numbers match
+    name: Version numbers match, JS unit test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: tests/check-version.sh
+      - name: Upload time estimate (node tests/eta.test.js)
+        run: node tests/eta.test.js
 
   e2e:
     name: Migration test (${{ matrix.name }})

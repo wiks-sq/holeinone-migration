@@ -37,6 +37,12 @@ jobs:
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+        # A release made by hand for this tag is kept; it gets the zip under the
+        # name the README's download link uses (releases/latest/download/hole-in-one-migration.zip).
         run: |
-          gh release create "$GITHUB_REF_NAME" hole-in-one-migration.zip \
-            --title "Hole-in-One Migration ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" hole-in-one-migration.zip --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" hole-in-one-migration.zip \
+              --title "Hole-in-One Migration ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
+          fi
