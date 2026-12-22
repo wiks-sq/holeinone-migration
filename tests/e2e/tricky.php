@@ -55,6 +55,7 @@ if ( 'seed' === $e2e_cmd ) {
 			)
 		);
 	}
+	update_option( 'e2e_lower_url', array( 'link' => str_replace( array( '%3A', '%2F' ), array( '%3a', '%2f' ), rawurlencode( $e2e_home ) ) ) );
 	update_option( 'e2e_percent', array( 'u' => "$e2e_home/x?a=1%20b", 'p' => $e2e_text ) );
 
 	$wpdb->query( "CREATE TABLE `$e2e_ctab` ( slug VARCHAR(64) NOT NULL, n INT NOT NULL, url VARCHAR(255), data TEXT, PRIMARY KEY (slug, n) ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci" );
@@ -90,6 +91,8 @@ for ( $e2e_i = 1; $e2e_i <= 5; $e2e_i++ ) {
 	}
 }
 $e2e_ok( ! $e2e_bad, 'posts with "%" and "_" have the new address and are otherwise unchanged' . ( $e2e_bad ? ' (' . implode( ' | ', $e2e_bad ) . ')' : '' ) );
+$e2e_lower = get_option( 'e2e_lower_url' );
+$e2e_ok( is_array( $e2e_lower ) && rawurlencode( $e2e_home ) === $e2e_lower['link'], 'lowercase URL escapes rewritten in serialized option' );
 $e2e_opt = get_option( 'e2e_percent' );
 $e2e_ok( is_array( $e2e_opt ) && "$e2e_home/x?a=1%20b" === $e2e_opt['u'] && $e2e_text === $e2e_opt['p'], 'serialized option with "%" and "_" rewritten and intact' . ( is_array( $e2e_opt ) ? '' : ': ' . var_export( $e2e_opt, true ) ) );
 
