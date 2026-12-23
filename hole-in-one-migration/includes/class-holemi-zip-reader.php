@@ -22,7 +22,7 @@ class HOLEMI_Zip_Reader {
 	 * @param string $path  Archive.
 	 * @param string $index Output file.
 	 * @return array{count:int,bytes:int}
-	 * @throws HOLEMI_Exception On a damaged archive.
+	 * @throws HOLEMI_Exception On a damaged archive or an index write failure.
 	 */
 	public static function build_index( $path, $index ) {
 		$fp = @fopen( $path, 'rb' ); // phpcs:ignore
@@ -121,7 +121,13 @@ class HOLEMI_Zip_Reader {
 					'crc' => $r['crc'],
 				)
 			);
-			fwrite( $out, $line . "\n" );
+			try {
+				HOLEMI_Util::fwrite_all( $out, $line . "\n" );
+			} catch ( HOLEMI_Exception $e ) {
+				fclose( $out );
+				fclose( $fp );
+				throw $e;
+			}
 			$bytes += $usize;
 			$n++;
 		}
