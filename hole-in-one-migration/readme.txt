@@ -5,7 +5,7 @@ Tags: migration, migrate, move wordpress, clone, backup
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.2
+Stable tag: 1.2.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -139,6 +139,9 @@ Edit `HOLEMI_BUYMEACOFFEE_URL` at the top of `hole-in-one-migration.php`, define
 4. Import finished: the site is moved.
 
 == Changelog ==
+
+= 1.2.3 =
+* Fixed: links to the old site that were URL-encoded with lowercase escapes (such as https%3a%2f%2f) are now rewritten too.
 
 = 1.2.2 =
 * Fixed: the upload estimate said "about 1 min left" when only seconds remained. It now shows seconds under a minute.
