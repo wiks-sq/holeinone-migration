@@ -84,8 +84,18 @@ class HOLEMI_Search_Replace {
 			foreach ( $olds as $o ) {
 				$map[ $o ]                          = $new;
 				$map[ str_replace( '/', '\\/', $o ) ] = str_replace( '/', '\\/', $new );
-				$map[ rawurlencode( $o ) ]          = rawurlencode( $new );
-				$map[ urlencode( $o ) ]             = urlencode( $new );
+				// Some encoders use lowercase hex. Keep the case of the path itself.
+				foreach ( array( rawurlencode( $o ) => rawurlencode( $new ), urlencode( $o ) => urlencode( $new ) ) as $encoded => $replacement ) {
+					$lower = preg_replace_callback(
+						'/%[0-9A-F]{2}/',
+						static function ( $match ) {
+							return strtolower( $match[0] );
+						},
+						$encoded
+					);
+					$map[ $encoded ] = $replacement;
+					$map[ $lower ]   = $replacement;
+				}
 			}
 			// Protocol relative: //old.example.com/path.
 			$o_rel = preg_replace( '#^https?:#', '', $old );
